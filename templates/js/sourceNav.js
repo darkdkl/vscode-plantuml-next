@@ -123,7 +123,7 @@ function sourceRoot() {
  * report the elements of the shown page to the extension, call it when the
  * page is switched or updated.
  */
-function reportSourceEntities() {
+function reportSourceEntities(keepHighlight) {
     let root = sourceRoot();
     let entities = [];
     if (root) {
@@ -134,9 +134,11 @@ function reportSourceEntities() {
             });
         }
     }
-    // the extension sends the highlight again
-    sourceHighlightLine = -1;
-    applySourceHighlight();
+    if (!keepHighlight) {
+        // the extension sends the highlight again
+        sourceHighlightLine = -1;
+        applySourceHighlight();
+    }
     if (vscode) vscode.postMessage({ action: "sourceEntities", entities: entities });
 }
 
