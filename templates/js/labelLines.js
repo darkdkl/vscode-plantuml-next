@@ -12,13 +12,15 @@ function markLabelTexts(root, content) {
         .map(el => ({ el: el, text: labelTextOf(el.textContent) }));
     let counts = new Map();
     for (let t of free) counts.set(t.text, (counts.get(t.text) || 0) + 1);
-    let lineStarts = [0];
-    for (let i = content.indexOf("\n"); i >= 0; i = content.indexOf("\n", i + 1)) lineStarts.push(i + 1);
+    let lineStarts = labelLineStarts(content);
     let labels = [];
     for (let t of free) {
-        if (counts.get(t.text) > 1 || t.text.length < 2 || !/\p{L}/u.test(t.text)) continue;
-        t.line = labelLineOf(content, lineStarts, t.text);
-        if (t.line !== undefined) labels.push(t);
+        if (counts.get(t.text) > 1 || !labelUsable(t.text)) continue;
+        let lines = labelLinesOf(content, lineStarts, t.text);
+        if (lines.length == 1) {
+            t.line = lines[0];
+            labels.push(t);
+        }
     }
     for (let t of labels) {
         t.el.setAttribute("data-source-line", t.line);
@@ -32,9 +34,11 @@ function hasLabelLayout(root) {
     return !!svg && svg.isConnected && !!svg.getScreenCTM() && svg.getBoundingClientRect().width > 0;
 }
 
-function markLabelFrames(root, labels) {
-    if (!labels.length) return;
+function markLabelFrames(root, labels, content) {
     let svg = root.querySelector("svg");
+    let lineStarts = labelLineStarts(content);
+    let repeats = labelRepeats(root, content, lineStarts);
+    if (!labels.length && !repeats.length) return false;
     let toUser = svg.getScreenCTM().inverse();
     let flat = !svg.querySelector("[transform], svg");
     let userMatrix = el => flat ? new DOMMatrix() : toUser.multiply(el.getScreenCTM());
@@ -59,6 +63,27 @@ function markLabelFrames(root, labels) {
         t.x = (g.box.left + g.box.right) / 2;
         t.y = (g.box.top + g.box.bottom) / 2;
         t.size = parseFloat(g.el.getAttribute("font-size")) || LABEL_DEFAULT_FONT_SIZE;
+    }
+    let byElement = new Map(graphics.map(g => [g.el, g]));
+    let matched = false;
+    for (let r of repeats) {
+        let positioned = r.els.map(el => byElement.get(el)).filter(g => g);
+        if (positioned.length != r.lines.length) continue;
+        positioned.sort((a, b) => labelCenterY(a.box) - labelCenterY(b.box) || labelCenterX(a.box) - labelCenterX(b.box));
+        positioned.forEach((g, i) => {
+            let t = {
+                el: g.el,
+                text: labelTextOf(g.el.textContent),
+                line: r.lines[i],
+                x: labelCenterX(g.box),
+                y: labelCenterY(g.box),
+                size: parseFloat(g.el.getAttribute("font-size")) || LABEL_DEFAULT_FONT_SIZE,
+            };
+            t.el.setAttribute("data-source-line", t.line);
+            t.el.setAttribute("data-qualified-name", t.text);
+            labels.push(t);
+        });
+        matched = true;
     }
     let viewBox = svg.viewBox.baseVal;
     let canvas = viewBox && viewBox.width ? { left: viewBox.x, top: viewBox.y, right: viewBox.x + viewBox.width, bottom: viewBox.y + viewBox.height } : undefined;
@@ -90,6 +115,37 @@ function markLabelFrames(root, labels) {
             s.el.setAttribute("data-qualified-name", title.text);
         }
     }
+    return matched;
+}
+
+function labelRepeats(root, content, lineStarts) {
+    let groups = new Map();
+    for (let el of root.querySelectorAll("text")) {
+        if (el.closest("[data-source-line]")) continue;
+        let text = labelTextOf(el.textContent);
+        if (!labelUsable(text)) continue;
+        if (!groups.has(text)) groups.set(text, []);
+        groups.get(text).push(el);
+    }
+    let repeats = [];
+    for (let [text, els] of groups) {
+        if (els.length < 2) continue;
+        let lines = labelLinesOf(content, lineStarts, text);
+        if (lines.length == els.length) repeats.push({ els: els, lines: lines });
+    }
+    return repeats;
+}
+
+function labelUsable(text) {
+    return text.length >= 2 && /\p{L}/u.test(text);
+}
+
+function labelCenterX(box) {
+    return (box.left + box.right) / 2;
+}
+
+function labelCenterY(box) {
+    return (box.top + box.bottom) / 2;
 }
 
 function isLabelShape(shape, boxes, drawing) {
@@ -123,16 +179,24 @@ function labelTextOf(raw) {
     return guard ? guard[1].trim() : text;
 }
 
-function labelLineOf(content, lineStarts, text) {
-    let found = undefined;
+function labelLineStarts(content) {
+    let starts = [0];
+    for (let i = content.indexOf("\n"); i >= 0; i = content.indexOf("\n", i + 1)) starts.push(i + 1);
+    return starts;
+}
+
+function labelLinesOf(content, lineStarts, text) {
+    let lines = [];
+    let seen = new Set();
     for (let i = content.indexOf(text); i >= 0; i = content.indexOf(text, i + 1)) {
         if (labelWordChar.test(content.charAt(i - 1)) || labelWordChar.test(content.charAt(i + text.length))) continue;
         let line = labelLineAt(lineStarts, i);
-        if (/^\s*('|@start|@end)/.test(content.slice(lineStarts[line], lineStarts[line + 1]))) continue;
-        if (found !== undefined && found !== line) return undefined;
-        found = line;
+        if (seen.has(line)) continue;
+        if (/^\s*('|!|@start|@end)/.test(content.slice(lineStarts[line], lineStarts[line + 1]))) continue;
+        seen.add(line);
+        lines.push(line);
     }
-    return found;
+    return lines;
 }
 
 function labelLineAt(lineStarts, offset) {

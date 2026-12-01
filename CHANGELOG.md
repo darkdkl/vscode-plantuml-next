@@ -1,5 +1,9 @@
 # PlantUML Next Changelog
 
+## 2.22.1
+
+- Fix: navigation by label stopped working when a diagram repeated the same text, for instance after copying a block several times: every label was then ambiguous and none was marked. Repeated labels are now matched by their position on the picture, top to bottom and left to right, when their number on the picture and in the code agrees; branch labels (`yes`, `no`) become navigable too. Labels whose counts differ are still left alone
+
 ## 2.22.0
 
 - Navigation by label (experimental, `plantuml.previewLabelNavigation`) works on the diagram as the preview shows it, instead of on the SVG text: shapes are measured by the browser, so a label is matched to the shape it really lies in (a condition diamond, a note, a rounded box), also with transforms. Labels are marked right away; boxes, frames and notes are measured once the preview is idle, so a new picture shows without waiting for them

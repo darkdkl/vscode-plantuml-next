@@ -120,11 +120,13 @@ class Switcher {
             let root = image.svgImage.shadowRoot;
             if (!hasLabelLayout(root)) return;
             image.framesMarked = true;
+            let repeatsMatched = false;
             try {
-                markLabelFrames(root, image.labels);
+                repeatsMatched = markLabelFrames(root, image.labels, image.labelSource);
             } catch (error) {
                 reportLabelError(error);
             }
+            if (repeatsMatched) reportSourceEntities(true);
             applySourceHighlight();
             joinSourceAnimation();
         };
