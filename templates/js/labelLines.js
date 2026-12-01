@@ -33,6 +33,7 @@ function hasLabelLayout(root) {
 }
 
 function markLabelFrames(root, labels) {
+    if (!labels.length) return;
     let svg = root.querySelector("svg");
     let toUser = svg.getScreenCTM().inverse();
     let flat = !svg.querySelector("[transform], svg");
